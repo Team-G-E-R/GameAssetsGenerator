@@ -1,5 +1,6 @@
 from copy import deepcopy
 from typing import Any
+from app.services.prompt_translation import translate_prompt_to_english
 
 
 TRANSLATABLE_PROMPT_JOB_TYPES   = {"sprites", "icon", "sound"}

@@ -143,11 +143,11 @@ def get_audio_generation_url() -> str:
 
 
 def get_audio_generation_timeout() -> int:
-    raw = os.getenv(" AUDIO_GENERATION_TIMEOUT_SECONDS", "300")
+    raw = os.getenv(" AUDIO_GENERATION_TIMEOUT_SECONDS", "1800")
     try:
         return int(raw)
     except Exception:
-        return 300
+        return 1800
 
 
 def _call_audio_generation_service(payload: Dict[str, Any]) -> tuple[bytes, Dict[str, Any]]:

@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from uuid import UUID, uuid4
 from sqlalchemy import select
@@ -17,6 +19,18 @@ router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
 JOBS_ROOT = Path(os.getenv("JOBS_ROOT", "/data/jobs")).resolve()
 
+def to_job_response(job: Job) -> JobResponse:
+    return JobResponse(
+        job_id=job.job_id,
+        user_id=job.user_id,
+        type=job.type,
+        status=job.status,
+        params=job.params,
+        result=job.result,
+        error=job.error,
+        created_at=job.created_at,
+        updated_at=job.updated_at,
+    )
 
 @router.post("", response_model=JobResponse)
 async def create_job(
@@ -51,16 +65,37 @@ async def create_job(
 
     celery_app.send_task("jobs.run", args=[str(job.job_id)])
 
-    return JobResponse(
-        job_id=job.job_id,
-        user_id=job.user_id,
-        type=job.type,
-        status=job.status,
-        params=job.params,
-        result=job.result,
-        error=job.error,
+    return to_job_response(job)
+
+
+@router.get("/history", response_model=list[JobResponse])
+async def get_jobs_history(
+    type: Literal["icon", "text", "sound"] | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    user_id: UUID = Depends(get_current_user_id),
+):
+    conditions = [
+        Job.user_id == user_id,
+        Job.status == "succeeded",
+    ]
+
+    if type is not None:
+        conditions.append(Job.type == type)
+    else:
+        conditions.append(Job.type.in_(["icon", "text", "sound"]))
+
+    stmt = (
+        select(Job)
+        .where(*conditions)
+        .order_by(Job.created_at.desc())
+        .limit(limit)
+        .offset(offset)
     )
 
+    jobs = (await db.execute(stmt)).scalars().all()
+    return [to_job_response(job) for job in jobs]
 
 @router.get("/{job_id}", response_model=JobResponse)
 async def get_job(
@@ -74,15 +109,7 @@ async def get_job(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    return JobResponse(
-        job_id=job.job_id,
-        user_id=job.user_id,
-        type=job.type,
-        status=job.status,
-        params=job.params,
-        result=job.result,
-        error=job.error,
-    )
+    return to_job_response(job)
 
 
 @router.get("/{job_id}/artifact/{rel_path:path}")
@@ -136,12 +163,4 @@ async def mark_failed(
     await db.commit()
     await db.refresh(job)
 
-    return JobResponse(
-        job_id=job.job_id,
-        user_id=job.user_id,
-        type=job.type,
-        status=job.status,
-        params=job.params,
-        result=job.result,
-        error=job.error,
-    )
+    return to_job_response(job)

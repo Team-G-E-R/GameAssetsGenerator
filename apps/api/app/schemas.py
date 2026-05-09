@@ -2,7 +2,7 @@ import uuid
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, EmailStr
-
+from datetime import datetime
 
 JobType = Literal["sprites", "sound", "text", "icon"]
 JobStatus = Literal["queued", "running", "succeeded", "failed"]
@@ -21,6 +21,8 @@ class JobResponse(BaseModel):
     params: dict[str, Any]
     result: dict[str, Any] | None = None
     error: str | None = None
+    created_at: datetime
+    updated_at: datetime
 
 class RegisterIn(BaseModel):
     email: EmailStr
